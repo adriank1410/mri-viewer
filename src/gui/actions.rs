@@ -407,7 +407,7 @@ pub mod native {
     use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
     use std::cell::RefCell;
     use std::sync::mpsc::{Receiver, channel};
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::{Arc, Mutex, OnceLock};
 
     fn code(key: Key) -> Option<Code> {
         Some(match key {
@@ -508,10 +508,10 @@ pub mod native {
         let (tx, rx) = channel();
         if EVENTS.set(Mutex::new(rx)).is_ok() {
             let ctx = ctx.clone();
-            MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+            MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
                 let _ = tx.send(e);
                 ctx.request_repaint();
-            }));
+            })));
         }
         rebuild_menu();
         NativeMenu { _private: () }

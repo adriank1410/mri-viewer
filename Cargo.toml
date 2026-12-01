@@ -29,7 +29,7 @@ walkdir = "2"
 sys-locale = "0.3.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-muda = { version = "0.21", default-features = false }
+muda = { version = "0.22", default-features = false }
 
 [profile.release]
 opt-level = 3
