@@ -607,7 +607,7 @@ impl App {
         if self.pending_shot.is_none() {
             self.shot_hide = false;
         }
-        let [w, h] = img.size;
+        let [w, h] = img.resolution();
         let x0 = ((rect.min.x * ppp).round() as usize).min(w);
         let y0 = ((rect.min.y * ppp).round() as usize).min(h);
         let x1 = ((rect.max.x * ppp).round() as usize).min(w);
@@ -618,7 +618,7 @@ impl App {
         let mut out = image::RgbaImage::new((x1 - x0) as u32, (y1 - y0) as u32);
         for y in y0..y1 {
             for x in x0..x1 {
-                let c = img.pixels[y * w + x];
+                let c = img.pixels()[y * w + x];
                 out.put_pixel((x - x0) as u32, (y - y0) as u32, image::Rgba([c.r(), c.g(), c.b(), 255]));
             }
         }
@@ -1010,7 +1010,7 @@ impl App {
                                     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                                     ui.painter().rect_filled(rect, 3.0, Color32::BLACK);
                                     if let Some(t) = self.thumbs.get(&se.id) {
-                                        let ts = t.size_vec2();
+                                        let ts = t.resolution_vec2();
                                         let scale = (size.x / ts.x).min(size.y / ts.y);
                                         let r = Rect::from_center_size(rect.center(), ts * scale);
                                         ui.painter().image(t.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
