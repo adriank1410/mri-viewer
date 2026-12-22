@@ -1,6 +1,6 @@
 [package]
 name = "mri-viewer"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 description = "Simple MRI/CT (DICOM) viewer with an MCP server for Claude"
 license = "MIT OR Apache-2.0"
@@ -27,9 +27,12 @@ anyhow = "1"
 rayon = "1"
 walkdir = "3"
 sys-locale = "0.3.2"
+ron = "0.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.22", default-features = false }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSObject", "NSString", "NSUserDefaults"] }
 
 [profile.release]
 opt-level = 3

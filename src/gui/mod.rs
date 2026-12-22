@@ -2021,12 +2021,34 @@ impl eframe::App for App {
     }
 }
 
+/// Identyfikator programu dla systemu i eframe. Wyznacza folder z zapisanymi ustawieniami, więc musi zostać bez zmian.
+const APP_ID: &str = "mri-viewer";
+
+/// Język z zapisanych ustawień, czytany przed startem eframe. `None` = język systemu.
+fn saved_language() -> Option<String> {
+    let file = eframe::storage_dir(APP_ID)?.join("app.ron");
+    language_in(&std::fs::read_to_string(file).ok()?)
+}
+
+/// Język z treści pliku ustawień eframe (mapa „klucz → wartość”, obie w RON).
+fn language_in(file: &str) -> Option<String> {
+    let values: std::collections::HashMap<String, String> = ron::from_str(file).ok()?;
+    let settings: Settings = ron::from_str(values.get(settings::STORAGE_KEY)?).ok()?;
+    settings.language
+}
+
 pub fn run(folder: Option<PathBuf>) -> anyhow::Result<()> {
+    // okna systemowe: język trzeba podać, zanim powstanie okno programu
+    if let Some(lang) = saved_language().as_deref().and_then(crate::i18n::find)
+        && lang.code != crate::i18n::system_language()
+    {
+        crate::system_ui::set_language(lang.code);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             // język z ustawień nie jest jeszcze znany – App::new ustawia tytuł ponownie
             .with_title(t!("app.title"))
-            .with_app_id("mri-viewer")
+            .with_app_id(APP_ID)
             .with_inner_size([1360.0, 860.0])
             .with_min_inner_size([720.0, 480.0])
             .with_drag_and_drop(true)
@@ -2035,7 +2057,7 @@ pub fn run(folder: Option<PathBuf>) -> anyhow::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        // nazwa programu dla eframe wyznacza folder z zapisanymi ustawieniami – nie tłumaczymy jej
+        // eframe używa tej nazwy do folderu ustawień tylko bez `with_app_id`
         "Przeglądarka MRI",
         options,
         Box::new(move |cc| Ok(Box::new(App::new(cc, folder)))),
@@ -2057,6 +2079,17 @@ mod tests {
 
     fn key(fr: &str, study: &str) -> FrameKey {
         FrameKey { frame_of_reference: fr.into(), study: study.into() }
+    }
+
+    #[test]
+    fn language_is_read_from_saved_settings() {
+        let file = |settings: &Settings| {
+            let value = ron::to_string(settings).unwrap();
+            ron::to_string(&std::collections::HashMap::from([(settings::STORAGE_KEY, value)])).unwrap()
+        };
+        assert_eq!(language_in(&file(&Settings { language: Some("de".into()), ..Default::default() })).as_deref(), Some("de"));
+        assert_eq!(language_in(&file(&Settings::default())), None);
+        assert_eq!(language_in("uszkodzony plik"), None);
     }
 
     #[test]

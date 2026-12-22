@@ -3,8 +3,22 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>MRI Viewer</string>
-  <key>CFBundleDisplayName</key><string>Przeglądarka MRI</string>
+  <key>CFBundleDisplayName</key><string>MRI Viewer</string>
+  <key>LSHasLocalizedDisplayName</key><true/>
   <key>CFBundleIdentifier</key><string>io.github.mri-viewer</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <!-- te same języki co LANGS w src/i18n.rs: bez tej listy okna systemowe (zapis, wybór folderu) są po angielsku -->
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>de</string>
+    <string>es</string>
+    <string>fr</string>
+    <string>it</string>
+    <string>pl</string>
+    <string>pt</string>
+    <string>uk</string>
+  </array>
   <key>CFBundleExecutable</key><string>mri-viewer</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>

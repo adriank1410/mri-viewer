@@ -244,7 +244,9 @@ impl Settings {
                     for lang in crate::i18n::LANGS {
                         ui.selectable_value(&mut self.language, Some(lang.code.to_string()), lang.native_name);
                     }
-                });
+                })
+                .response
+                .on_hover_text(t!("settings.language.tooltip"));
             });
             ui.checkbox(&mut self.pro_mode, t!("settings.pro_mode.label"))
                 .on_hover_text(t!("settings.pro_mode.tooltip"));

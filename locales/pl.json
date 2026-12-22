@@ -348,6 +348,7 @@
   "settings.invert_scroll": "Odwrotny kierunek przewijania przekrojów",
   "settings.jpeg_quality": "Jakość JPEG:",
   "settings.language": "Język:",
+  "settings.language.tooltip": "Okna systemowe, np. zapisu pliku, zmienią język po ponownym uruchomieniu programu.",
   "settings.language_system": "Język systemu ({name})",
   "settings.overlay_font": "Wielkość opisów na obrazie:",
   "settings.pro_mode.label": "Tryb profesjonalny",

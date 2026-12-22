@@ -345,6 +345,7 @@
   "settings.invert_scroll": "Invertir la dirección de desplazamiento de los cortes",
   "settings.jpeg_quality": "Calidad JPEG:",
   "settings.language": "Idioma:",
+  "settings.language.tooltip": "Las ventanas del sistema, como la de guardar un archivo, cambian de idioma al reiniciar el programa.",
   "settings.language_system": "Idioma del sistema ({name})",
   "settings.overlay_font": "Tamaño del texto sobre la imagen:",
   "settings.pro_mode.label": "Modo profesional",

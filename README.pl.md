@@ -104,7 +104,7 @@ Na Linuksie do działania okna potrzebny jest pakiet `libxkbcommon-x11-0`. Każd
 
 ### Tłumaczenia
 
-Każdy język to jeden plik w katalogu [`locales/`](locales), np. `locales/de.json`, z płaską mapą „klucz → tekst”. Aby dodać język, skopiuj `locales/en.json`, przetłumacz wartości (bez zmieniania wstawek `{nazwa}`) i dopisz jeden wiersz do listy `LANGS` w [`src/i18n.rs`](src/i18n.rs). Liczba mnoga korzysta z końcówek kluczy `.one`, `.few`, `.many` i `.other` (reguły CLDR). `cargo test` sprawdza, czy każdy plik języka ma wszystkie klucze i te same wstawki co angielski. Brakujące teksty są pokazywane po angielsku.
+Każdy język to jeden plik w katalogu [`locales/`](locales), np. `locales/de.json`, z płaską mapą „klucz → tekst”. Aby dodać język, skopiuj `locales/en.json`, przetłumacz wartości (bez zmieniania wstawek `{nazwa}`) dopisz jeden wiersz do listy `LANGS` w [`src/i18n.rs`](src/i18n.rs) i kod języka do `CFBundleLocalizations` w `packaging/Info.plist`, żeby macOS pokazywał w nim swoje okna. Liczba mnoga korzysta z końcówek kluczy `.one`, `.few`, `.many` i `.other` (reguły CLDR). `cargo test` sprawdza, czy każdy plik języka ma wszystkie klucze i te same wstawki co angielski. Brakujące teksty są pokazywane po angielsku.
 
 ## Autor i licencja
 

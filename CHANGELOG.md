@@ -4,6 +4,14 @@ A new version is published automatically on GitHub when the `version` in `Cargo.
 
 MRI Viewer is an informational and educational image viewer, not a medical device. It is not intended for diagnosis, and its measurements are approximate.
 
+## 0.3.1
+
+**Interface**
+
+- On macOS, system windows (saving, choosing a file or folder) and the items macOS adds to the menu are now in the program's language instead of always English. This also works when the language chosen in the settings differs from the system's. After changing it, restart the program.
+- On Windows, the same windows follow the language chosen in the settings if its language pack is installed; otherwise they stay in the system language.
+- The program's name in Finder and the Dock follows the system language instead of always being Polish.
+
 ## 0.3.0
 
 **New**

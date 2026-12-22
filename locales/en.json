@@ -345,6 +345,7 @@
   "settings.invert_scroll": "Reverse slice scrolling direction",
   "settings.jpeg_quality": "JPEG quality:",
   "settings.language": "Language:",
+  "settings.language.tooltip": "System windows, such as saving a file, change their language after the program is restarted.",
   "settings.language_system": "System language ({name})",
   "settings.overlay_font": "Image overlay text size:",
   "settings.pro_mode.label": "Professional mode",
