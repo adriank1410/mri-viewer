@@ -135,6 +135,10 @@ impl Library {
     }
 }
 
+/// Największa liczba klatek w jednym pliku. Uszkodzony albo złośliwy plik może deklarować miliardy klatek,
+/// a na każdą powstaje osobny wpis na liście, więc taki plik pomijamy.
+const MAX_FRAMES: u32 = 20_000;
+
 /// Dane odczytane z nagłówka jednego pliku.
 #[derive(Clone)]
 struct Header {
@@ -229,7 +233,7 @@ fn number_any(obj: &DefaultDicomObject, tag: Tag) -> Option<f64> {
 }
 
 /// Wartość b dyfuzji: tag standardowy, a w razie braku prywatne tagi Siemens, GE i Philips.
-fn b_value(obj: &DefaultDicomObject) -> Option<f64> {
+pub fn b_value(obj: &DefaultDicomObject) -> Option<f64> {
     // prywatne pola producentów czytamy tylko, gdy blok należy do właściwego producenta
     let private = |group: u16, creator: &str, element: u16| {
         text(obj, Tag(group, 0x0010)).to_uppercase().contains(creator).then(|| number_any(obj, Tag(group, element))).flatten()
@@ -292,6 +296,9 @@ fn read_header(path: &Path) -> Option<Header> {
         return None;
     }
     let frames = int(&obj, tags::NUMBER_OF_FRAMES).unwrap_or(1).max(1) as u32;
+    if frames > MAX_FRAMES {
+        return None;
+    }
     let ps = floats(&obj, tags::PIXEL_SPACING)
         .or_else(|| floats(&obj, tags::IMAGER_PIXEL_SPACING))
         .filter(|v| v.len() >= 2 && v[0] > 0.0 && v[1] > 0.0)
@@ -377,7 +384,7 @@ fn read_header(path: &Path) -> Option<Header> {
     })
 }
 
-fn normal(o: &[f64; 6]) -> [f64; 3] {
+pub fn normal(o: &[f64; 6]) -> [f64; 3] {
     [
         o[1] * o[5] - o[2] * o[4],
         o[2] * o[3] - o[0] * o[5],
@@ -743,26 +750,62 @@ impl Series {
         ps.len() < len
     }
 
+    /// Położenia przekrojów wzdłuż normalnej do obrazu (mm), w kolejności stosu. None, gdy któregoś brakuje.
+    pub fn slice_offsets(&self) -> Option<Vec<f64>> {
+        let n = normal(self.orientation.as_ref()?);
+        self.slices.iter().map(|s| s.position.map(|p| p[0] * n[0] + p[1] * n[1] + p[2] * n[2])).collect()
+    }
+
+    /// Odstępy między kolejnymi różnymi położeniami (mm), rosnąco.
+    fn sorted_gaps(&self) -> Vec<f64> {
+        let Some(o) = self.orientation.as_ref() else { return Vec::new() };
+        let n = normal(o);
+        // tylko różne położenia – powtórzenia w tym samym miejscu zaniżałyby odstęp
+        let mut ps: Vec<f64> = self
+            .slices
+            .iter()
+            .filter_map(|s| s.position.map(|p| p[0] * n[0] + p[1] * n[1] + p[2] * n[2]))
+            .filter(|v| v.is_finite())
+            .collect();
+        ps.sort_by(f64::total_cmp);
+        ps.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+        let mut gaps: Vec<f64> = ps.windows(2).map(|w| w[1] - w[0]).collect();
+        gaps.sort_by(f64::total_cmp);
+        gaps
+    }
+
     /// Odległość między kolejnymi przekrojami w mm (z pozycji, w razie braku z tagów).
+    /// Przy nierównych odstępach (np. brakujących przekrojach) – odstęp typowy, a nie średni.
     pub fn slice_gap(&self) -> Option<f64> {
-        if let (Some(o), true) = (self.orientation.as_ref(), self.slices.len() > 1) {
-            let n = normal(o);
-            // tylko różne położenia – powtórzenia w tym samym miejscu zaniżałyby odstęp
-            let mut ps: Vec<f64> = self
-                .slices
-                .iter()
-                .filter_map(|s| s.position.map(|p| p[0] * n[0] + p[1] * n[1] + p[2] * n[2]))
-                .collect();
-            ps.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-            ps.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-            if ps.len() > 1 {
-                let gap = (ps[ps.len() - 1] - ps[0]).abs() / (ps.len() - 1) as f64;
-                if gap > 0.0 {
-                    return Some(gap);
-                }
-            }
+        let gaps = self.sorted_gaps();
+        if gaps.is_empty() {
+            return self.spacing_between_slices.or(self.slice_thickness);
         }
-        self.spacing_between_slices.or(self.slice_thickness)
+        let median = gaps[(gaps.len() - 1) / 2];
+        if uneven(&gaps, median) { Some(median) } else { Some(gaps.iter().sum::<f64>() / gaps.len() as f64) }
+    }
+
+    /// Najmniejszy i największy odstęp, gdy przekroje nie są rozłożone równo (np. części plików brakuje).
+    pub fn uneven_gaps(&self) -> Option<(f64, f64)> {
+        let gaps = self.sorted_gaps();
+        let median = *gaps.get(gaps.len().saturating_sub(1) / 2)?;
+        uneven(&gaps, median).then(|| (gaps[0], gaps[gaps.len() - 1]))
+    }
+
+    /// Lokalizator (zwiadowczy obraz do planowania badania) – zwykle mało przydatny do oglądania.
+    pub fn is_localizer(&self) -> bool {
+        let d = self.description.to_lowercase();
+        self.sequence.image_type.to_uppercase().contains("LOCALIZER")
+            || ["loc", "scout", "survey", "plan", "3pl"].iter().any(|k| d.contains(k))
+    }
+}
+
+/// Czy posortowane odstępy odbiegają od typowego o więcej niż 5% i 0,1 mm.
+fn uneven(gaps: &[f64], typical: f64) -> bool {
+    let tol = (typical * 0.05).max(0.1);
+    match (gaps.first(), gaps.last()) {
+        (Some(a), Some(b)) => typical - a > tol || b - typical > tol,
+        _ => false,
     }
 }
 

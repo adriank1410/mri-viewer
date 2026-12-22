@@ -14,6 +14,7 @@ pub enum Action {
     ExportGif,
     ExportMontage,
     ExportTags,
+    ExportAnonymous,
     Undo,
     Redo,
     DeleteSelected,
@@ -120,6 +121,7 @@ impl Action {
             ExportGif => t!("menu.action.export_gif"),
             ExportMontage => t!("menu.action.export_montage"),
             ExportTags => t!("menu.action.export_tags"),
+            ExportAnonymous => t!("menu.action.export_anonymous"),
             Undo => t!("menu.action.undo"),
             Redo => t!("menu.action.redo"),
             DeleteSelected => t!("menu.action.delete_selected"),
@@ -240,6 +242,7 @@ impl Action {
 
 pub const ALL: &[Action] = &[
     OpenFolder, OpenFile, CloseStudy, SaveImage, SaveView, CopyView, ExportSeries, ExportGif, ExportMontage, ExportTags,
+    ExportAnonymous,
     Undo, Redo, DeleteSelected, DeleteSliceAnnotations, DeleteAllAnnotations, Settings, Layout1, Layout2, Layout4,
     ResetView, FitWindow, Zoom100, ZoomIn, ZoomOut, RotateRight, RotateLeft, FlipH, FlipV, Invert, ToggleOverlay,
     ToggleReferenceLines, ToggleSidebar, ToggleInfoPanel, ToggleFullscreen, TogglePro, PlayPause, NextSlice, PrevSlice,
@@ -271,7 +274,7 @@ pub fn menu_spec() -> Vec<(MenuTitle, Vec<Entry>)> {
                 Sep,
                 Sub(
                     MenuTitle::Export,
-                    vec![Item(ExportSeries), Item(ExportGif), Item(ExportMontage), Item(ExportTags)],
+                    vec![Item(ExportSeries), Item(ExportGif), Item(ExportMontage), Item(ExportTags), Sep, Item(ExportAnonymous)],
                 ),
                 Sep,
                 Item(CloseStudy),

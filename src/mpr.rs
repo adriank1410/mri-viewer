@@ -19,7 +19,12 @@ pub struct Reformat {
     pub ydir: [f64; 3],
     /// Położenie piksela (0, 0) w mm (układ LPS), jeśli znane.
     pub origin: Option<[f64; 3]>,
+    /// Liczba pustych miejsc w stosie (brakujące przekroje) – na obrazie są jednolitym tłem.
+    pub missing: usize,
 }
+
+/// Najwięcej warstw po rozłożeniu nierównego stosu na równą siatkę.
+const MAX_GRID: usize = 4096;
 
 #[derive(Clone, Copy)]
 enum Axis {
@@ -77,8 +82,7 @@ pub fn reformat(series: &Series, frames: &[Arc<Frame>], plane: Plane, index: Opt
     ];
     let w = frames[0].width as usize;
     let h = frames[0].height as usize;
-    let nslices = frames.len();
-    let mut vols: Vec<&[f32]> = Vec::with_capacity(nslices);
+    let mut vols: Vec<&[f32]> = Vec::with_capacity(frames.len());
     for f in frames {
         match &f.pixels {
             Pixels::Gray(v) if f.width as usize == w && f.height as usize == h => vols.push(v),
@@ -90,6 +94,39 @@ pub fn reformat(series: &Series, frames: &[Arc<Frame>], plane: Plane, index: Opt
     }
     let (sr, sc) = series.pixel_spacing.unwrap_or((1.0, 1.0));
     let gap = series.slice_gap().unwrap_or(sr.max(sc));
+    // równe odstępy: warstwa siatki = przekrój; nierówne: siatka co typowy odstęp,
+    // w której brakujące miejsca zostają puste, zamiast ściskać obraz
+    let uneven = series.uneven_gaps().is_some() && series.slices.len() == frames.len();
+    let grid: Vec<Option<usize>> = match series.slice_offsets().filter(|_| uneven) {
+        Some(z) => {
+            let span = z[z.len() - 1] - z[0];
+            let count = (span / gap).round() + 1.0;
+            if !(count >= 2.0 && count <= MAX_GRID as f64) {
+                bail!(t!("err.mpr.uneven"));
+            }
+            (0..count as usize)
+                .map(|k| {
+                    let target = z[0] + k as f64 * gap;
+                    let (i, d) = z
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| (i, (v - target).abs()))
+                        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+                    (d <= 0.75 * gap).then_some(i)
+                })
+                .collect()
+        }
+        None if uneven => bail!(t!("err.mpr.uneven")),
+        None => (0..frames.len()).map(Some).collect(),
+    };
+    let nslices = grid.len();
+    let missing = grid.iter().filter(|g| g.is_none()).count();
+    // tło w brakujących miejscach: najciemniejsza wartość na ekranie
+    let blank = if frames[0].inverted {
+        frames.iter().map(|f| f.max).fold(f32::NEG_INFINITY, f32::max)
+    } else {
+        frames.iter().map(|f| f.min).fold(f32::INFINITY, f32::min)
+    };
 
     // która oś jest stała
     let fixed = if plane_from_normal(&c) == plane {
@@ -149,7 +186,7 @@ pub fn reformat(series: &Series, frames: &[Arc<Frame>], plane: Plane, index: Opt
             set(fixed, idx);
             set(vert, vy);
             set(horiz, hx);
-            out[y * ow + x] = vols[ijk[2]][ijk[1] * w + ijk[0]];
+            out[y * ow + x] = grid[ijk[2]].map_or(blank, |k| vols[k][ijk[1] * w + ijk[0]]);
         }
     }
     let (min, max) = out
@@ -169,7 +206,14 @@ pub fn reformat(series: &Series, frames: &[Arc<Frame>], plane: Plane, index: Opt
         set(fixed, idx);
         set(vert, if vflip { oh - 1 } else { 0 });
         set(horiz, if hflip { ow - 1 } else { 0 });
-        series.slices[ijk[2]].position.map(|p| {
+        // przy nierównym stosie położenie warstwy siatki liczymy od pierwszego przekroju
+        let base = if uneven {
+            let d = ijk[2] as f64 * gap;
+            series.slices[0].position.map(|p| [p[0] + d * n[0], p[1] + d * n[1], p[2] + d * n[2]])
+        } else {
+            series.slices[ijk[2]].position
+        };
+        base.map(|p| {
             [
                 p[0] + ijk[0] as f64 * sc * r[0] + ijk[1] as f64 * sr * c[0],
                 p[1] + ijk[0] as f64 * sc * r[1] + ijk[1] as f64 * sr * c[1],
@@ -195,6 +239,7 @@ pub fn reformat(series: &Series, frames: &[Arc<Frame>], plane: Plane, index: Opt
         xdir,
         ydir,
         origin,
+        missing,
     })
 }
 
@@ -277,6 +322,28 @@ mod tests {
         let rf = reformat(&se, &frames(8), Plane::Coronal, None).unwrap();
         assert_eq!(rf.ydir, [0.0, 0.0, -1.0]);
         assert_eq!(rf.xdir, [1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn missing_slices_leave_a_gap_instead_of_squeezing() {
+        let mut se = series([1.0, 0.0, 0.0, 0.0, 1.0, 0.0], 12);
+        se.slices.drain(4..7); // zostaje 9 przekrojów, luka 4 mm
+        assert_eq!(se.slice_gap(), Some(1.0));
+        assert_eq!(se.uneven_gaps(), Some((1.0, 4.0)));
+        let fr: Vec<Arc<Frame>> = (0..9)
+            .map(|_| {
+                let mut f = Arc::try_unwrap(frames(1).remove(0)).ok().unwrap();
+                f.pixels = Pixels::Gray(vec![5.0; 16]);
+                Arc::new(f)
+            })
+            .collect();
+        let rf = reformat(&se, &fr, Plane::Coronal, None).unwrap();
+        assert_eq!((rf.frame.height, rf.missing), (12, 3));
+        let Pixels::Gray(v) = &rf.frame.pixels else { unreachable!() };
+        // góra obrazu = głowa, czyli ostatni przekrój; puste są warstwy 4–6 od dołu
+        let blank: Vec<usize> = (0..12).filter(|y| v[y * 4] == 0.0).collect();
+        assert_eq!(blank, vec![5, 6, 7]);
+        assert_eq!(rf.origin.unwrap()[2], 11.0);
     }
 
     #[test]

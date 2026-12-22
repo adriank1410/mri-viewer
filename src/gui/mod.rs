@@ -423,6 +423,9 @@ impl App {
                 let idx = if vp.reformat_pos == usize::MAX { None } else { Some(vp.reformat_pos) };
                 match mpr::reformat(series, &frames, plane, idx) {
                     Ok(rf) => {
+                        if rf.missing > 0 {
+                            self.status = t!("app.status.reformat_gaps", n = rf.missing);
+                        }
                         vp.reformat_positions = rf.positions;
                         if vp.reformat_pos == usize::MAX {
                             vp.reformat_pos = rf.positions / 2;
@@ -468,7 +471,7 @@ impl App {
                 let pick = lib.as_ref().and_then(|l| {
                     l.all_series()
                         .filter(|(_, s)| !used.contains(&s.id) && s.slices.len() > 1)
-                        .min_by_key(|(_, s)| (is_localizer(s), planes.contains(&s.plane), s.slices.len() <= 3, s.id))
+                        .min_by_key(|(_, s)| (s.is_localizer(), planes.contains(&s.plane), s.slices.len() <= 3, s.id))
                         .map(|(_, s)| (s.id, s.plane))
                 });
                 if let Some((id, plane)) = pick {
@@ -844,11 +847,20 @@ impl App {
                     export::export_montage(series, self.cache.clone(), path, o, self.job.clone());
                 }
             }
+            Action::ExportAnonymous => {
+                let Some(lib) = &self.lib else { return };
+                if export::busy(&self.job) {
+                    self.status = export::busy_msg().into();
+                } else if let Some(dir) = rfd::FileDialog::new().set_title(t!("app.dialog.choose_anonymous_folder")).pick_folder() {
+                    let all = lib.all_series().map(|(st, se)| (st.clone(), se.clone())).collect();
+                    export::export_anonymous(lib.root.clone(), all, dir, self.job.clone());
+                }
+            }
             Action::ExportTags => {
                 let idx = if vp.plane == ViewPlane::Native { vp.slice } else { series.slices.len() / 2 };
                 let name = format!("{}.txt", t!("app.file.tags", series = export::series_base_name(&series)));
                 if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter(t!("app.dialog.filter_text"), &["txt"]).save_file() {
-                    self.status = match imaging::dump_tags(&series.slices[idx].path, self.settings.hide_patient)
+                    self.status = match imaging::dump_tags(&series.slices[idx].path, self.settings.hide_patient || self.settings.hide_patient_in_exports)
                         .and_then(|t| Ok(std::fs::write(&path, t)?))
                     {
                         Ok(()) => t!("app.status.saved", path = path.display()),
@@ -1431,7 +1443,7 @@ impl App {
                                 continue;
                             }
                             let t = dicom_tag_parse(tag);
-                            let hidden = hide && t.is_some_and(imaging::is_identifying);
+                            let hidden = hide && !t.is_some_and(|t| imaging::is_shareable(t, imaging::dictionary_vr(t)));
                             ui.monospace(egui::RichText::new(tag).weak());
                             ui.label(name);
                             ui.label(if hidden { t!("app.info.tags_hidden") } else { val });
@@ -1756,7 +1768,7 @@ impl eframe::App for App {
                 // na start: największa seria (zwykle najciekawsza), z pominięciem lokalizatorów
                 let first = lib
                     .all_series()
-                    .filter(|(_, s)| !is_localizer(s))
+                    .filter(|(_, s)| !s.is_localizer())
                     .max_by_key(|(_, s)| s.slices.len().min(60))
                     .or_else(|| lib.all_series().next())
                     .map(|(_, s)| s.id);
@@ -2036,12 +2048,6 @@ pub const ICON_PNG: &[u8] = include_bytes!("../../assets/icon-256.png");
 
 pub fn app_icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(ICON_PNG).unwrap_or_default()
-}
-
-/// Lokalizator (zwiadowczy obraz do planowania badania) – zwykle mało przydatny do oglądania.
-fn is_localizer(s: &Series) -> bool {
-    let d = s.description.to_lowercase();
-    ["loc", "scout", "survey", "plan", "3pl"].iter().any(|k| d.contains(k))
 }
 
 #[cfg(test)]
