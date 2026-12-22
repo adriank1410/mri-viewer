@@ -34,7 +34,7 @@ Wersje dla Windows (`MRI-Viewer-Windows.zip`) i Linuksa (`MRI-Viewer-Linux.tar.g
    - **Układ 1 / 2 / 4** – kilka okien obok siebie, np. T1 i T2 albo stare i nowe badanie. Shift + klik na serii wczytuje ją do kolejnego okna. Przy zaznaczonym **„Razem”** okna z tą samą płaszczyzną przewijają się razem, a przerywane **linie odniesienia** pokazują, gdzie przekrój z jednego okna przecina pozostałe,
    - lista **Płaszczyzna** pozwala obejrzeć rekonstrukcję w innej płaszczyźnie (najlepiej działa dla serii 3D z cienkimi warstwami).
 4. **Pomiary.** Narzędzie **Odległość** (M): przeciągnij od punktu do punktu, a orientacyjny wynik pojawi się w milimetrach (dokładność zależy od wielkości piksela i grubości warstwy). **Strzałka** (T) służy do opisania miejsca na obrazie. Kliknięty pomiar zostaje zaznaczony: można go przesuwać za środek, zmieniać końce za uchwyty i usunąć klawiszem **Delete** albo z menu pod prawym przyciskiem. **⌘Z / ⇧⌘Z** cofa i ponawia, a **Edycja → Usuń wszystkie pomiary** czyści wszystko. Kursor myszy zmienia się zależnie od narzędzia i tego, co jest pod nim.
-5. **Zapisywanie i eksport** (menu **Plik**): bieżący obraz (PNG/JPEG), widok razem z opisami i pomiarami, kopia widoku do schowka, cała seria jako osobne obrazy, animacja GIF, mozaika miniatur i tagi DICOM do pliku tekstowego.
+5. **Zapisywanie i eksport** (menu **Plik**): bieżący obraz (PNG/JPEG), widok razem z opisami i pomiarami, kopia widoku do schowka, cała seria jako osobne obrazy, animacja GIF, mozaika miniatur i tagi DICOM do pliku tekstowego. **Eksport → Eksportuj anonimową kopię DICOM** zapisuje w nowym folderze kopię plików bez danych osobowych: zostają tylko pola techniczne, identyfikatory są zamienione, a daty przesunięte o tę samą liczbę dni. Serie, które mogą mieć dane pacjenta wpisane w obraz, są pomijane, ale przed przekazaniem kopii komuś i tak warto ją przejrzeć.
 6. **Ustawienia** (⌘,): język, motyw jasny/ciemny, wielkość interfejsu i tekstu, czcionka, kolor pomiarów, co pokazywać na obrazie, kierunek i czułość kółka, prędkość odtwarzania, format eksportu, pamięć podręczna oraz ukrywanie danych osobowych pacjenta na ekranie (np. przy pokazywaniu komuś obrazu). Zapisywane i kopiowane widoki domyślnie nie zawierają imienia i nazwiska pacjenta – zamiast nich jest napis „Pacjent ukryty” z płcią i wiekiem.
 
 ### Tryb profesjonalny
@@ -51,7 +51,7 @@ Program korzysta ze zintegrowanej karty graficznej, która w zupełności wystar
 
 ## Podłączenie do Claude (MCP)
 
-Serwer MCP pozwala Claude samodzielnie: wypisać serie badania z parametrami, obejrzeć wybrany przekrój, zobaczyć całą serię jako mozaikę miniatur, zrobić rekonstrukcję w innej płaszczyźnie, orientacyjnie zmierzyć odległość, policzyć statystyki jasności w obszarze i odczytać nagłówki DICOM.
+Serwer MCP pozwala Claude samodzielnie: wypisać serie badania z parametrami, obejrzeć wybrany przekrój, zobaczyć całą serię jako mozaikę miniatur, zrobić rekonstrukcję w innej płaszczyźnie, orientacyjnie zmierzyć odległość, policzyć statystyki jasności w kilku obszarach, znaleźć to samo miejsce w innej serii, odczytać nagłówki DICOM i zapisać anonimową kopię plików.
 
 Poniższe przykłady zakładają, że program jest w folderze Aplikacje, a badania w folderze `Pobrane/MRI`. Zamiast `TWOJA_NAZWA` wpisz nazwę swojego konta na Macu (widać ją w Finderze jako nazwę folderu domowego).
 
@@ -80,7 +80,7 @@ claude mcp add --scope user mri -- "/Applications/MRI Viewer.app/Contents/MacOS/
 
 ### Prywatność
 
-Obrazy, które Claude ogląda przez MCP, są wysyłane do Anthropic tak jak każda inna treść rozmowy. Imię i nazwisko, PESEL/ID pacjenta, data urodzenia, nazwa placówki i nazwiska lekarzy są domyślnie **ukrywane** przed Claude (widzi tylko płeć i wiek). Nie są mu też udostępniane serie, które mogą mieć dane pacjenta wpisane w obraz (zrzuty ekranu, skany dokumentów, obrazy z opisami). Jeśli chcesz je przekazać, dodaj `--show-patient` do argumentów serwera albo zaznacz tę opcję w oknie **Podłącz do Claude**. W samym programie, który działa tylko na Twoim komputerze, dane pacjenta są widoczne, chyba że wyłączysz je w ustawieniach.
+Obrazy, które Claude ogląda przez MCP, są wysyłane do Anthropic tak jak każda inna treść rozmowy. Imię i nazwisko, PESEL/ID pacjenta, data urodzenia, nazwa placówki i nazwiska lekarzy są domyślnie **ukrywane** przed Claude (widzi tylko płeć, wiek, wzrost, wagę, daty badań i dane techniczne). Nie są mu też udostępniane serie, które mogą mieć dane pacjenta wpisane w obraz (zrzuty ekranu, skany dokumentów, obrazy z opisami). Jeśli chcesz je przekazać, dodaj `--show-patient` do argumentów serwera albo zaznacz tę opcję w oknie **Podłącz do Claude**. W samym programie, który działa tylko na Twoim komputerze, dane pacjenta są widoczne, chyba że wyłączysz je w ustawieniach.
 
 ## Wiersz poleceń
 
@@ -88,6 +88,7 @@ Obrazy, które Claude ogląda przez MCP, są wysyłane do Anthropic tak jak każ
 mri-viewer [FOLDER]                        okno programu
 mri-viewer list FOLDER                     lista badań i serii
 mri-viewer mcp [FOLDER] [--show-patient]   serwer MCP (stdio)
+mri-viewer anonymize FOLDER NOWY_FOLDER    anonimowa kopia plików DICOM
 ```
 
 ## Dla programistów

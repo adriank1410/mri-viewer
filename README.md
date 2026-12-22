@@ -34,7 +34,7 @@ The Windows (`MRI-Viewer-Windows.zip`) and Linux (`MRI-Viewer-Linux.tar.gz`) ver
    - **Layout 1 / 2 / 4** – several views side by side, for example T1 and T2, or an old and a new study. Shift-click on a series loads it into the next view. With **Linked** turned on, views in the same plane scroll together, and dashed **reference lines** show where the slice in one view cuts the others,
    - the **Plane** list shows a reconstruction in another plane (works best for 3D series with thin slices).
 4. **Measurements.** With the **Distance** tool (M), drag from one point to another and an approximate result appears in millimetres (accuracy depends on pixel size and slice thickness). The **Arrow** tool (T) marks a place on the image with a note. A clicked measurement is selected: drag its middle to move it, drag the handles to change its ends, and remove it with **Delete** or from the right-click menu. **⌘Z / ⇧⌘Z** undo and redo, and **Edit → Delete all measurements** clears everything. The mouse cursor changes depending on the tool and on what is under it.
-5. **Saving and export** (**File** menu): the current image (PNG/JPEG), the view with its labels and measurements, a copy of the view to the clipboard, a whole series as separate images, a GIF animation, a thumbnail montage, and the DICOM tags as a text file.
+5. **Saving and export** (**File** menu): the current image (PNG/JPEG), the view with its labels and measurements, a copy of the view to the clipboard, a whole series as separate images, a GIF animation, a thumbnail montage, and the DICOM tags as a text file. **Export → Export Anonymous DICOM Copy** saves a copy of the files without personal data in a new folder: only technical fields are kept, identifiers are replaced and all dates are shifted by the same number of days. Series that may have patient data written into the image are skipped, but look through the copy before giving it to anyone.
 6. **Settings** (⌘,): language, light/dark theme, interface and text size, font, measurement colour, what to show on the image, wheel direction and sensitivity, playback speed, export format, memory cache, and hiding the patient's personal data on screen (for example when showing the images to someone). Saved and copied views leave out the patient's name by default and show "Patient hidden" with sex and age instead.
 
 ### Professional mode
@@ -51,7 +51,7 @@ The program uses the integrated graphics, which is more than enough for viewing 
 
 ## Connecting to Claude (MCP)
 
-The MCP server lets Claude: list the series of a study with their parameters, view a chosen slice, see a whole series as a thumbnail montage, reconstruct an image in another plane, measure an approximate distance, compute brightness statistics in a region, and read DICOM headers.
+The MCP server lets Claude: list the series of a study with their parameters, view a chosen slice, see a whole series as a thumbnail montage, reconstruct an image in another plane, measure an approximate distance, compute brightness statistics in several regions, find the same place in another series, read DICOM headers, and save an anonymous copy of the files.
 
 Claude can also save the images it views (a single slice, a montage or a reconstruction) as PNG files on your computer, for example to put them into a report or show them to a doctor. It is enough to ask, e.g. "save this image to the Desktop"; under the hood the `view_slice`, `view_montage` and `view_reformat` tools accept an optional `save_path` (an absolute path or one starting with `~/`, with `.png` added if missing; folders are created and an existing PNG is overwritten) and `return_image: false`, which only saves the file without sending the image to Claude.
 
@@ -82,7 +82,7 @@ claude mcp add --scope user mri -- "/Applications/MRI Viewer.app/Contents/MacOS/
 
 ### Privacy
 
-Images that Claude views through MCP are sent to Anthropic like any other conversation content. The patient's name, ID number, date of birth, the institution name and the names of physicians are **hidden** from Claude by default (Claude only sees sex and age). Series that may have patient data burned into the pixels (screenshots, scanned documents, annotated images) are not shared either. If you want to share these data, add `--show-patient` to the server arguments or tick that option in the **Connect to Claude** window. In the program itself, which runs only on your computer, patient data are visible unless you hide them in the settings.
+Images that Claude views through MCP are sent to Anthropic like any other conversation content. The patient's name, ID number, date of birth, the institution name and the names of physicians are **hidden** from Claude by default (Claude only sees sex, age, height, weight, study dates and technical data). Series that may have patient data burned into the pixels (screenshots, scanned documents, annotated images) are not shared either. If you want to share these data, add `--show-patient` to the server arguments or tick that option in the **Connect to Claude** window. In the program itself, which runs only on your computer, patient data are visible unless you hide them in the settings.
 
 ## Command line
 
@@ -90,6 +90,7 @@ Images that Claude views through MCP are sent to Anthropic like any other conver
 mri-viewer [FOLDER]                        program window
 mri-viewer list FOLDER                     list studies and series
 mri-viewer mcp [FOLDER] [--show-patient]   MCP server (stdio)
+mri-viewer anonymize FOLDER NEW_FOLDER     anonymous copy of the DICOM files
 ```
 
 ## For developers

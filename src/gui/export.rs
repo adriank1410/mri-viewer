@@ -9,9 +9,10 @@ use image::{RgbaImage, imageops};
 
 use super::settings::ExportFormat;
 use super::viewport::ViewTransform;
+use crate::anonymize;
 use crate::cache::FrameCache;
 use crate::imaging::{self, Colormap, Frame};
-use crate::library::Series;
+use crate::library::{Series, Study};
 
 /// Postęp zadania w tle: (opis, zrobione, wszystkie, wynik końcowy).
 #[derive(Default, Clone)]
@@ -193,6 +194,29 @@ pub fn export_montage(series: Series, cache: Arc<FrameCache>, path: PathBuf, o: 
             std::fs::write(&path, imaging::encode_png_gray(&canvas, w, h)?)?;
         }
         Ok(t!("export.saved_montage", path = path.display()))
+    });
+}
+
+/// Anonimowa kopia plików DICOM całego otwartego folderu, w nowym podfolderze `parent`.
+pub fn export_anonymous(root: PathBuf, series: Vec<(Study, Series)>, parent: PathBuf, job: JobHandle) {
+    let list: Vec<(&Study, &Series)> = series.iter().map(|(st, se)| (st, se)).collect();
+    let total = anonymize::file_count(&list);
+    spawn_job(job, t!("export.job.anonymous"), total, move |job| {
+        let list: Vec<(&Study, &Series)> = series.iter().map(|(st, se)| (st, se)).collect();
+        let base = t!("app.file.anonymous");
+        let dst = std::iter::once(parent.join(base))
+            .chain((2..).map(|i| parent.join(format!("{base}-{i}"))))
+            .find(|p| !p.exists())
+            .unwrap_or_else(|| parent.join(base));
+        // wątki kończą nie po kolei – wskaźnik tylko rośnie
+        let sum = anonymize::export(&root, &list, &dst, false, &|n| set_job(job, |j| j.done = j.done.max(n)))?;
+        Ok(t!(
+            "export.saved_anonymous",
+            path = dst.display(),
+            n = sum.files,
+            skipped = sum.skipped_series.len(),
+            failed = sum.failed
+        ))
     });
 }
 

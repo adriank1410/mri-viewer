@@ -3,6 +3,7 @@
 
 #[macro_use]
 mod i18n;
+mod anonymize;
 mod cache;
 mod gui;
 mod imaging;
@@ -18,6 +19,7 @@ fn usage() -> String {
         ("mri-viewer [FOLDER]", t!("cli.usage.gui")),
         ("mri-viewer mcp [FOLDER] [--show-patient]", t!("cli.usage.mcp")),
         ("mri-viewer list FOLDER", t!("cli.usage.list")),
+        ("mri-viewer anonymize FOLDER NEW_FOLDER", t!("cli.usage.anonymize")),
         ("mri-viewer --help | --version", ""),
     ];
     let mut out = format!("{}\n\n{}\n", t!("cli.usage.title"), t!("cli.usage.heading"));
@@ -69,6 +71,27 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             println!("{}", t!("cli.list.skipped", count = lib.skipped_files));
+            Ok(())
+        }
+        Some("anonymize") => {
+            let [_, src, dst] = args.as_slice() else {
+                print!("{}", usage());
+                std::process::exit(2);
+            };
+            let (src, dst) = (PathBuf::from(src), std::path::absolute(dst)?);
+            let lib = library::scan(&src, None);
+            let all: Vec<_> = lib.all_series().collect();
+            let sum = anonymize::export(&src, &all, &dst, false, &|_| {})?;
+            println!(
+                "{}",
+                t!(
+                    "export.saved_anonymous",
+                    path = dst.display(),
+                    n = sum.files,
+                    skipped = sum.skipped_series.len(),
+                    failed = sum.failed
+                )
+            );
             Ok(())
         }
         other => {

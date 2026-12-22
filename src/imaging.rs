@@ -99,7 +99,7 @@ pub fn frame_from_object(obj: &DefaultDicomObject, frame: u32) -> Result<Frame> 
         .iter()
         .zip(widths.iter())
         .enumerate()
-        .filter(|(_, (_, w))| **w > 0.0)
+        .filter(|(_, (c, w))| **w > 0.0 && w.is_finite() && c.is_finite())
         .map(|(i, (c, w))| (*c as f32, *w as f32, explanations.get(i).cloned().unwrap_or_default()))
         .collect();
     let dicom_window = dicom_windows.first().map(|(c, w, _)| (*c, *w));
@@ -381,11 +381,13 @@ pub fn render_montage(
 }
 
 /// Lista elementów nagłówka DICOM jako tekst (bez danych binarnych i obrazu).
+/// W trybie anonimowym wartości mają tylko pola z listy dozwolonych ([`is_shareable`]).
 pub fn dump_tags(path: &Path, anonymize: bool) -> Result<String> {
     let obj = dicom_object::OpenFileOptions::new()
         .read_until(tags::PIXEL_DATA)
         .open_file(path)?;
     let dict = StandardDataDictionary;
+    let secrets = if anonymize { Secrets::from_object(&obj) } else { Secrets::default() };
     let mut out = String::new();
     for el in obj.iter() {
         let tag = el.tag();
@@ -396,20 +398,17 @@ pub fn dump_tags(path: &Path, anonymize: bool) -> Result<String> {
             .by_tag(tag)
             .map(|e| e.alias().to_string())
             .unwrap_or_else(|| "?".into());
-        let value = if anonymize && (is_identifying(tag) || el.vr() == VR::PN) {
+        let value = match el.value() {
+            Value::Sequence(seq) => format!("<sequence, {} items>", seq.items().len()),
+            Value::PixelSequence(_) => continue,
             // zrzut tagów jest techniczny i trafia też do MCP – opisy po angielsku
-            "[hidden]".to_string()
-        } else {
-            match el.value() {
-                Value::Sequence(seq) => format!("<sequence, {} items>", seq.items().len()),
-                Value::PixelSequence(_) => continue,
-                Value::Primitive(_) => {
-                    if matches!(el.vr(), VR::OB | VR::OW | VR::OF | VR::OD | VR::UN) {
-                        continue;
-                    }
-                    let s = el.to_str().map(|s| s.to_string()).unwrap_or_default();
-                    if s.len() > 200 { format!("{}…", &s[..s.char_indices().nth(200).map(|x| x.0).unwrap_or(s.len())]) } else { s }
+            Value::Primitive(_) if anonymize && !is_shareable(tag, el.vr()) => "[hidden]".to_string(),
+            Value::Primitive(_) => {
+                if matches!(el.vr(), VR::OB | VR::OW | VR::OF | VR::OD | VR::UN) {
+                    continue;
                 }
+                let s = secrets.redact(&el.to_str().map(|s| s.to_string()).unwrap_or_default());
+                if s.len() > 200 { format!("{}…", &s[..s.char_indices().nth(200).map(|x| x.0).unwrap_or(s.len())]) } else { s }
             }
         };
         out.push_str(&format!(
@@ -423,66 +422,173 @@ pub fn dump_tags(path: &Path, anonymize: bool) -> Result<String> {
     Ok(out)
 }
 
-/// Czy element nagłówka może identyfikować pacjenta, personel albo placówkę.
-/// Z grupy pacjenta (0010) zostawiamy tylko płeć, wiek, wzrost i wagę.
-pub fn is_identifying(tag: dicom_object::Tag) -> bool {
+/// Czy wartość elementu można pokazać bez ryzyka wskazania pacjenta, personelu albo placówki.
+/// To lista dozwolonych: pole nieznane albo opisowe jest ukryte, dopóki go tu nie dopiszemy.
+pub fn is_shareable(tag: dicom_object::Tag, vr: VR) -> bool {
     let (g, e) = (tag.group(), tag.element());
+    // liczby i kody z ustalonej listy – bez dowolnego tekstu, dat i identyfikatorów
+    let technical = matches!(
+        vr,
+        VR::DS | VR::IS | VR::FD | VR::FL | VR::US | VR::SS | VR::UL | VR::SL | VR::UV | VR::SV | VR::CS | VR::AT
+    );
     match g {
-        0x0010 => !matches!(e, 0x0040 | 0x1010 | 0x1020 | 0x1030),
         0x0008 => matches!(
             e,
-            0x0050 // AccessionNumber
-                | 0x0080 // InstitutionName
-                | 0x0081 // InstitutionAddress
-                | 0x0082 // InstitutionCodeSequence
-                | 0x0090 // ReferringPhysicianName
-                | 0x0092 // ReferringPhysicianAddress
-                | 0x0094 // ReferringPhysicianTelephoneNumbers
-                | 0x0096 // ReferringPhysicianIdentificationSequence
-                | 0x1010 // StationName
-                | 0x1040 // InstitutionalDepartmentName
-                | 0x1048 // PhysiciansOfRecord
-                | 0x1049
-                | 0x1050 // PerformingPhysicianName
-                | 0x1052
-                | 0x1060 // NameOfPhysiciansReadingStudy
-                | 0x1062
-                | 0x1070 // OperatorsName
-                | 0x1072
+            0x0005 // SpecificCharacterSet
+                | 0x0008 // ImageType
+                | 0x0016 // SOPClassUID
+                | 0x0020..=0x0023 // daty badania, serii, akwizycji i obrazu
+                | 0x002A // AcquisitionDateTime
+                | 0x0030..=0x0033 // godziny
+                | 0x0060 // Modality
+                | 0x0064 // ConversionType
+                | 0x0070 // Manufacturer
+                | 0x103E // SeriesDescription
+                | 0x1090 // ManufacturerModelName
         ),
-        0x0020 => e == 0x0010, // StudyID
-        // zlecenie, rejestracja wizyty, kroki procedury – numery zleceń, nazwiska
-        0x0032 | 0x0038 | 0x0040 => true,
+        // z grupy pacjenta tylko płeć, wiek, wzrost i waga
+        0x0010 => matches!(e, 0x0040 | 0x1010 | 0x1020 | 0x1030),
+        0x0018 => {
+            technical
+                || matches!(
+                    e,
+                    0x0010 // ContrastBolusAgent
+                        | 0x0024 // SequenceName
+                        | 0x1020 // SoftwareVersions
+                        | 0x1250 // ReceiveCoilName
+                        | 0x1251 // TransmitCoilName
+                        | 0x9005 // PulseSequenceName
+                )
+        }
+        0x0020 => technical,
+        // 1055: opis okna (np. „BRAIN”)
+        0x0028 => technical || e == 0x1055,
+        0x2050 => technical,
         _ => false,
     }
 }
 
-/// Statystyki wartości pikseli w prostokącie (współrzędne w pikselach obrazu).
-pub fn region_stats(frame: &Frame, x: u32, y: u32, w: u32, h: u32) -> Option<(f64, f64, f32, f32, usize)> {
-    let Pixels::Gray(v) = &frame.pixels else { return None };
-    let x1 = (x + w).min(frame.width);
-    let y1 = (y + h).min(frame.height);
+/// Typ wartości według słownika DICOM (nieznane pola: UN).
+pub fn dictionary_vr(tag: dicom_object::Tag) -> VR {
+    StandardDataDictionary.by_tag(tag).map_or(VR::UN, |e| e.vr().relaxed())
+}
+
+/// Słowa wskazujące pacjenta (nazwisko, identyfikator, data urodzenia), usuwane z pól opisowych.
+#[derive(Clone, Default)]
+pub struct Secrets(Vec<String>);
+
+impl Secrets {
+    pub fn new<'a>(values: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut v: Vec<String> = values
+            .into_iter()
+            .flat_map(|s| s.split(|c: char| !c.is_alphanumeric()))
+            .filter(|w| w.chars().count() >= 3)
+            .map(str::to_lowercase)
+            .collect();
+        v.sort();
+        v.dedup();
+        Self(v)
+    }
+
+    pub fn from_object(obj: &DefaultDicomObject) -> Self {
+        let values = [
+            tags::PATIENT_NAME,
+            tags::PATIENT_ID,
+            tags::OTHER_PATIENT_NAMES,
+            tags::PATIENT_BIRTH_DATE,
+            tags::PATIENT_BIRTH_NAME,
+            tags::ACCESSION_NUMBER,
+        ]
+        .map(|t| text(obj, t));
+        Self::new(values.iter().map(String::as_str))
+    }
+
+    /// Zastępuje te słowa napisem „[hidden]”.
+    pub fn redact(&self, s: &str) -> String {
+        if self.0.is_empty() {
+            return s.to_string();
+        }
+        let mut out = String::with_capacity(s.len());
+        let mut word = String::new();
+        let flush = |word: &mut String, out: &mut String| {
+            if self.0.binary_search(&word.to_lowercase()).is_ok() {
+                out.push_str("[hidden]");
+            } else {
+                out.push_str(word);
+            }
+            word.clear();
+        };
+        for c in s.chars() {
+            if c.is_alphanumeric() {
+                word.push(c);
+            } else {
+                flush(&mut word, &mut out);
+                out.push(c);
+            }
+        }
+        flush(&mut word, &mut out);
+        out
+    }
+}
+
+/// Wycinek obrazu [x, y, szerokość, wysokość] w pikselach oryginału, przycięty do krawędzi. None, gdy leży poza obrazem.
+pub fn crop(frame: &Frame, [x, y, w, h]: [u32; 4]) -> Option<(Frame, [u32; 4])> {
+    let x1 = x.saturating_add(w).min(frame.width);
+    let y1 = y.saturating_add(h).min(frame.height);
     if x >= x1 || y >= y1 {
         return None;
     }
-    let mut sum = 0f64;
-    let mut sum2 = 0f64;
-    let mut mn = f32::INFINITY;
-    let mut mx = f32::NEG_INFINITY;
-    let mut n = 0usize;
+    fn cut<T: Copy>(v: &[T], stride: u32, r: [u32; 4], ch: usize) -> Vec<T> {
+        let [x, y, x1, y1] = r.map(|n| n as usize);
+        (y..y1).flat_map(|yy| &v[(yy * stride as usize + x) * ch..(yy * stride as usize + x1) * ch]).copied().collect()
+    }
+    let r = [x, y, x1, y1];
+    let pixels = match &frame.pixels {
+        Pixels::Gray(v) => Pixels::Gray(cut(v, frame.width, r, 1)),
+        Pixels::Rgb(v) => Pixels::Rgb(cut(v, frame.width, r, 3)),
+    };
+    // okno i zakres zostają z całego obrazu, żeby wycinek miał tę samą jasność
+    let out = Frame { width: x1 - x, height: y1 - y, pixels, dicom_windows: frame.dicom_windows.clone(), ..*frame };
+    Some((out, [x, y, x1 - x, y1 - y]))
+}
+
+/// Statystyki wartości pikseli w obszarze.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RegionStats {
+    pub mean: f64,
+    /// Odchylenie standardowe populacji (dzielone przez n).
+    pub sd: f64,
+    pub median: f64,
+    pub min: f32,
+    pub max: f32,
+    pub count: usize,
+}
+
+/// Statystyki w prostokącie albo wpisanej w niego elipsie (współrzędne w pikselach obrazu).
+/// Do elipsy należą piksele, których środek leży wewnątrz. None poza obrazem i dla obrazu kolorowego.
+pub fn region_stats(frame: &Frame, x: u32, y: u32, w: u32, h: u32, ellipse: bool) -> Option<RegionStats> {
+    let Pixels::Gray(v) = &frame.pixels else { return None };
+    let x1 = x.saturating_add(w).min(frame.width);
+    let y1 = y.saturating_add(h).min(frame.height);
+    let (cx, cy) = (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0);
+    let mut vals = Vec::new();
     for yy in y..y1 {
         for xx in x..x1 {
-            let p = v[(yy * frame.width + xx) as usize];
-            sum += p as f64;
-            sum2 += (p as f64) * (p as f64);
-            mn = mn.min(p);
-            mx = mx.max(p);
-            n += 1;
+            let (dx, dy) = ((xx as f64 + 0.5 - cx) / (w as f64 / 2.0), (yy as f64 + 0.5 - cy) / (h as f64 / 2.0));
+            if !ellipse || dx * dx + dy * dy <= 1.0 {
+                vals.push(v[yy as usize * frame.width as usize + xx as usize]);
+            }
         }
     }
-    let mean = sum / n as f64;
-    let sd = (sum2 / n as f64 - mean * mean).max(0.0).sqrt();
-    Some((mean, sd, mn, mx, n))
+    if vals.is_empty() {
+        return None;
+    }
+    vals.sort_by(f32::total_cmp);
+    let n = vals.len();
+    let mean = vals.iter().map(|&p| p as f64).sum::<f64>() / n as f64;
+    let sd = (vals.iter().map(|&p| (p as f64 - mean).powi(2)).sum::<f64>() / n as f64).sqrt();
+    let median = (vals[(n - 1) / 2] as f64 + vals[n / 2] as f64) / 2.0;
+    Some(RegionStats { mean, sd, median, min: vals[0], max: vals[n - 1], count: n })
 }
 
 
@@ -502,36 +608,87 @@ mod tests {
     }
 
     #[test]
-    fn identifying_tags_are_hidden() {
-        for t in [
-            tags::PATIENT_NAME,
-            tags::PATIENT_ID,
-            tags::PATIENT_BIRTH_DATE,
-            Tag(0x0010, 0x1000), // OtherPatientIDs (np. PESEL)
-            Tag(0x0010, 0x1002), // OtherPatientIDsSequence
-            tags::ISSUER_OF_PATIENT_ID,
-            tags::PATIENT_ADDRESS,
-            tags::INSTITUTION_NAME,
-            tags::INSTITUTION_ADDRESS,
-            tags::REFERRING_PHYSICIAN_NAME,
-            tags::OPERATORS_NAME,
-            tags::ACCESSION_NUMBER,
-            tags::STATION_NAME,
-            tags::STUDY_ID,
-            tags::REQUESTING_PHYSICIAN,
+    fn only_allowed_tags_are_shared() {
+        for (t, vr) in [
+            (tags::PATIENT_NAME, VR::PN),
+            (tags::PATIENT_ID, VR::LO),
+            (tags::PATIENT_BIRTH_DATE, VR::DA),
+            (Tag(0x0010, 0x1000), VR::LO), // OtherPatientIDs (np. PESEL)
+            (tags::PATIENT_COMMENTS, VR::LT),
+            (tags::INSTITUTION_NAME, VR::LO),
+            (tags::REFERRING_PHYSICIAN_NAME, VR::PN),
+            (tags::OPERATORS_NAME, VR::PN),
+            (tags::ACCESSION_NUMBER, VR::SH),
+            (tags::STATION_NAME, VR::SH),
+            (tags::STUDY_ID, VR::SH),
+            (tags::STUDY_DESCRIPTION, VR::LO),
+            (tags::ADMITTING_DIAGNOSES_DESCRIPTION, VR::LO),
+            (tags::DEVICE_SERIAL_NUMBER, VR::LO),
+            (tags::PROTOCOL_NAME, VR::LO),
+            (tags::IMAGE_COMMENTS, VR::LT),
+            (tags::STUDY_INSTANCE_UID, VR::UI),
+            (tags::FRAME_OF_REFERENCE_UID, VR::UI),
+            (tags::RETRIEVE_AE_TITLE, VR::AE),
+            (tags::CLINICAL_TRIAL_SPONSOR_NAME, VR::LO),
+            (tags::REQUESTING_PHYSICIAN, VR::PN),
+            (Tag(0x0018, 0x9999), VR::LO), // nieznane pole opisowe
         ] {
-            assert!(is_identifying(t), "{t} powinien być ukryty");
+            assert!(!is_shareable(t, vr), "{t} powinien być ukryty");
         }
-        for t in [
-            tags::PATIENT_SEX,
-            tags::PATIENT_AGE,
-            tags::PATIENT_WEIGHT,
-            tags::STUDY_DATE,
-            tags::SERIES_DESCRIPTION,
-            tags::REPETITION_TIME,
-            tags::PIXEL_SPACING,
+        for (t, vr) in [
+            (tags::PATIENT_SEX, VR::CS),
+            (tags::PATIENT_AGE, VR::AS),
+            (tags::STUDY_DATE, VR::DA),
+            (tags::SERIES_DESCRIPTION, VR::LO),
+            (tags::REPETITION_TIME, VR::DS),
+            (tags::PIXEL_SPACING, VR::DS),
+            (tags::IMAGE_POSITION_PATIENT, VR::DS),
+            (tags::INSTANCE_NUMBER, VR::IS),
         ] {
-            assert!(!is_identifying(t), "{t} nie powinien być ukryty");
+            assert!(is_shareable(t, vr), "{t} nie powinien być ukryty");
         }
+    }
+
+    #[test]
+    fn patient_words_are_redacted() {
+        let s = Secrets::new(["TESTOWA^ŻANETA^M", "PH-0001"]);
+        assert_eq!(s.redact("T2 testowa_Żaneta (0001) M"), "T2 [hidden]_[hidden] ([hidden]) M");
+        assert_eq!(s.redact("T2 TSE sag"), "T2 TSE sag");
+    }
+
+    fn gradient() -> Frame {
+        Frame {
+            width: 10,
+            height: 8,
+            pixels: Pixels::Gray((0..80).map(|i| i as f32).collect()),
+            dicom_window: None,
+            dicom_windows: Vec::new(),
+            auto_window: (40.0, 80.0),
+            min: 0.0,
+            max: 79.0,
+            inverted: false,
+        }
+    }
+
+    #[test]
+    fn crop_takes_the_right_pixels() {
+        let (f, r) = crop(&gradient(), [8, 6, 100, u32::MAX]).unwrap();
+        assert_eq!(r, [8, 6, 2, 2]);
+        let Pixels::Gray(v) = f.pixels else { unreachable!() };
+        assert_eq!(v, vec![68.0, 69.0, 78.0, 79.0]);
+        assert!(crop(&gradient(), [10, 0, 1, 1]).is_none());
+        assert!(crop(&gradient(), [0, 0, 0, 5]).is_none());
+    }
+
+    #[test]
+    fn region_statistics() {
+        let f = gradient();
+        let r = region_stats(&f, 0, 0, 2, 2, false).unwrap(); // 0, 1, 10, 11
+        assert_eq!((r.mean, r.median, r.min, r.max, r.count), (5.5, 5.5, 0.0, 11.0, 4));
+        assert!((r.sd - 25.25f64.sqrt()).abs() < 1e-9);
+        // elipsa 4×4: bez czterech narożników
+        assert_eq!(region_stats(&f, 0, 0, 4, 4, true).unwrap().count, 12);
+        assert!(region_stats(&f, 10, 0, 5, 5, false).is_none());
+        assert_eq!(region_stats(&f, 9, 7, u32::MAX, u32::MAX, false).unwrap().count, 1);
     }
 }

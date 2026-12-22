@@ -4,6 +4,36 @@ A new version is published automatically on GitHub when the `version` in `Cargo.
 
 MRI Viewer is an informational and educational image viewer, not a medical device. It is not intended for diagnosis, and its measurements are approximate.
 
+## 0.3.0
+
+**New**
+
+- Anonymous DICOM copy: **File → Export → Export Anonymous DICOM Copy…**, `mri-viewer anonymize FOLDER NEW_FOLDER`, or the MCP tool `export_anonymized`. Only technical fields from an allowlist are copied, identifiers are replaced, dates are shifted by one random number of days, and series that may have patient data in the image are skipped.
+- MCP `map_point` finds the same place in other series of the same session.
+- MCP `view_montage` accepts an exact list of slices (`slices`) and a crop (`region`).
+- MCP `region_stats` takes several regions at once, rectangles or ellipses, and adds the median and the ratio to the first region. Its arguments changed: regions are now passed in `regions`.
+
+**Fewer mistakes**
+
+- MCP images say which side of the body each edge shows, taken from the file, and on which side of the middle slice the slice lies. This matters most for sagittal images.
+- MCP images come with the formula for converting PNG positions to the original pixels used for measuring.
+- Reconstructions of series with missing slices keep the correct proportions, leave the missing places blank and show a warning. The slice gap is no longer averaged over the hole.
+
+**Privacy and safety**
+
+- While patient data is hidden, `dicom_tags` shows only fields from an allowlist. Serial numbers, protocol names, comments, descriptions of the study and unique identifiers are now hidden, and the patient's name and ID are removed from series descriptions.
+- `region_stats` no longer reads series that are hidden because of possible burned-in data.
+- Exporting DICOM tags to a text file follows “Hide personal data in saved and copied views”, which is on by default.
+- `save_path` never overwrites an existing file.
+- Damaged files that declare an absurd number of frames are skipped instead of exhausting memory.
+- Updated libraries, including fixes for three serde_json advisories.
+
+**Claude (MCP)**
+
+- Shorter answers: `list_series` can filter by study and plane and only lists the ids of localizers, and `series_details` gives the slice range unless `all_positions` is set.
+- The server answers at once and scans the folder in the background.
+- Clear messages when a folder does not exist or cannot be read. The scanner's own image number is shown next to the slice number.
+
 ## 0.2.1
 
 **Claude (MCP)**
