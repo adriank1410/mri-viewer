@@ -2021,7 +2021,24 @@ impl eframe::App for App {
     }
 }
 
+/// Nazwa programu dla eframe. Wyznacza folder z zapisanymi ustawieniami, więc jej nie tłumaczymy.
+const STORAGE_APP_ID: &str = "Przeglądarka MRI";
+
+/// Język z zapisanych ustawień, czytany przed startem eframe. `None` = język systemu.
+fn saved_language() -> Option<String> {
+    let file = eframe::storage_dir(STORAGE_APP_ID)?.join("app.ron");
+    let values: std::collections::HashMap<String, String> = ron::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+    let settings: Settings = ron::from_str(values.get(settings::STORAGE_KEY)?).ok()?;
+    settings.language
+}
+
 pub fn run(folder: Option<PathBuf>) -> anyhow::Result<()> {
+    // okna systemowe: język trzeba podać, zanim powstanie okno programu
+    if let Some(lang) = saved_language().as_deref().and_then(crate::i18n::find)
+        && lang.code != crate::i18n::system_language()
+    {
+        crate::system_ui::set_language(lang.code);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             // język z ustawień nie jest jeszcze znany – App::new ustawia tytuł ponownie
@@ -2035,8 +2052,7 @@ pub fn run(folder: Option<PathBuf>) -> anyhow::Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        // nazwa programu dla eframe wyznacza folder z zapisanymi ustawieniami – nie tłumaczymy jej
-        "Przeglądarka MRI",
+        STORAGE_APP_ID,
         options,
         Box::new(move |cc| Ok(Box::new(App::new(cc, folder)))),
     )

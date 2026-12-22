@@ -5,7 +5,7 @@
 //! Wstawki mają postać `{nazwa}` i są wypełniane przez [`trf`] albo makro [`t!`].
 //! Liczba mnoga: klucze z końcówkami `.one`, `.few`, `.many`, `.other` (reguły CLDR, patrz [`plural_category`]).
 //!
-//! Dodanie języka: nowy plik w `locales/` i jeden wiersz w [`LANGS`].
+//! Dodanie języka: nowy plik w `locales/`, jeden wiersz w [`LANGS`] i kod w `packaging/Info.plist` (okna systemowe macOS).
 
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -85,10 +85,15 @@ pub fn find(code: &str) -> Option<&'static Lang> {
 }
 
 /// Pierwszy obsługiwany język z preferencji systemu (lub `en`).
+/// Odczytywany raz, bo [`crate::system_ui::set_language`] zmienia potem na macOS to, co widać jako język systemu.
 pub fn system_language() -> String {
-    sys_locale::get_locales()
-        .find_map(|l| find(&l).map(|lang| lang.code.to_string()))
-        .unwrap_or_else(|| LANGS[0].code.to_string())
+    static S: OnceLock<String> = OnceLock::new();
+    S.get_or_init(|| {
+        sys_locale::get_locales()
+            .find_map(|l| find(&l).map(|lang| lang.code.to_string()))
+            .unwrap_or_else(|| LANGS[0].code.to_string())
+    })
+    .clone()
 }
 
 /// Tekst dla klucza w bieżącym języku.
@@ -259,6 +264,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// macOS tłumaczy okna zapisu i wyboru folderu tylko na języki wymienione w Info.plist.
+    #[test]
+    fn info_plist_declares_every_language() {
+        let plist = include_str!("../packaging/Info.plist");
+        let list = plist.split("<key>CFBundleLocalizations</key>").nth(1).and_then(|s| s.split("</array>").next()).unwrap();
+        let declared: BTreeSet<&str> =
+            list.split("<string>").skip(1).filter_map(|s| s.split("</string>").next()).collect();
+        assert_eq!(declared, LANGS.iter().map(|l| l.code).collect());
     }
 
     #[test]

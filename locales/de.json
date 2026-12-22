@@ -345,6 +345,7 @@
   "settings.invert_scroll": "Blätterrichtung der Schichten umkehren",
   "settings.jpeg_quality": "JPEG-Qualität:",
   "settings.language": "Sprache:",
+  "settings.language.tooltip": "Systemfenster, z. B. zum Speichern einer Datei, wechseln die Sprache erst nach einem Neustart des Programms.",
   "settings.language_system": "Systemsprache ({name})",
   "settings.overlay_font": "Textgröße der Bildeinblendungen:",
   "settings.pro_mode.label": "Profi-Modus",

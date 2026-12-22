@@ -345,6 +345,7 @@
   "settings.invert_scroll": "Inverser le sens de défilement des coupes",
   "settings.jpeg_quality": "Qualité JPEG :",
   "settings.language": "Langue :",
+  "settings.language.tooltip": "Les fenêtres du système, comme l’enregistrement d’un fichier, changent de langue après le redémarrage du programme.",
   "settings.language_system": "Langue du système ({name})",
   "settings.overlay_font": "Taille du texte en surimpression :",
   "settings.pro_mode.label": "Mode professionnel",

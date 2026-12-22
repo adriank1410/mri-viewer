@@ -348,6 +348,7 @@
   "settings.invert_scroll": "Зворотний напрямок гортання зрізів",
   "settings.jpeg_quality": "Якість JPEG:",
   "settings.language": "Мова:",
+  "settings.language.tooltip": "Системні вікна, наприклад збереження файлу, змінять мову після перезапуску програми.",
   "settings.language_system": "Мова системи ({name})",
   "settings.overlay_font": "Розмір тексту на зображенні:",
   "settings.pro_mode.label": "Професійний режим",

@@ -2737,7 +2737,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 ````
 
 
-### byteorder 1.5.0, jiff 1.0.3, jiff-core 1.0.2, jiff-static 1.0.3, memchr 2.8.3, same-file 1.0.6, walkdir 2.5.1, winapi-util 0.1.11
+### byteorder 1.5.0, jiff 1.0.3, jiff-core 1.0.2, jiff-static 1.0.3, memchr 2.8.3, same-file 1.0.6, walkdir 3.1.1, winapi-util 0.1.11
 
 Licencja / License: Unlicense OR MIT, Unlicense/MIT (COPYING)
 
@@ -2748,9 +2748,9 @@ You may use this code under the terms of either license.
 ````
 
 
-### byteorder 1.5.0, byteorder-lite 0.1.0, jiff 1.0.3, jiff-core 1.0.2, jiff-static 1.0.3, memchr 2.8.3, walkdir 2.5.1
+### byteorder 1.5.0, byteorder-lite 0.1.0, jiff 1.0.3, jiff-core 1.0.2, jiff-static 1.0.3, memchr 2.8.3, walkdir 3.1.1
 
-Licencja / License: Unlicense OR MIT, Unlicense/MIT (LICENSE-MIT)
+Licencja / License: Unlicense OR MIT (LICENSE-MIT)
 
 ````text
 The MIT License (MIT)
@@ -2777,7 +2777,7 @@ THE SOFTWARE.
 ````
 
 
-### byteorder 1.5.0, byteorder-lite 0.1.0, jiff 1.0.3, jiff-core 1.0.2, jiff-static 1.0.3, memchr 2.8.3, same-file 1.0.6, walkdir 2.5.1, winapi-util 0.1.11
+### byteorder 1.5.0, byteorder-lite 0.1.0, jiff 1.0.3, jiff-core 1.0.2, jiff-static 1.0.3, memchr 2.8.3, same-file 1.0.6, walkdir 3.1.1, winapi-util 0.1.11
 
 Licencja / License: Unlicense OR MIT, Unlicense/MIT (UNLICENSE)
 

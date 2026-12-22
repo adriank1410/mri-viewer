@@ -345,6 +345,7 @@
   "settings.invert_scroll": "Inverti la direzione di scorrimento delle sezioni",
   "settings.jpeg_quality": "Qualità JPEG:",
   "settings.language": "Lingua:",
+  "settings.language.tooltip": "Le finestre di sistema, ad esempio quella per salvare un file, cambiano lingua dopo il riavvio del programma.",
   "settings.language_system": "Lingua di sistema ({name})",
   "settings.overlay_font": "Dimensione del testo sull'immagine:",
   "settings.pro_mode.label": "Modalità professionale",

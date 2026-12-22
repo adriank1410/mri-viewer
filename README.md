@@ -106,7 +106,7 @@ On Linux the window needs the `libxkbcommon-x11-0` package. Every change on the 
 
 ### Translations
 
-Each language is one file in [`locales/`](locales), for example `locales/de.json`, with a flat map from a key to the text. To add a language, copy `locales/en.json`, translate the values (keep the `{placeholders}` unchanged), and add one line to the `LANGS` list in [`src/i18n.rs`](src/i18n.rs). Plural forms use the key suffixes `.one`, `.few`, `.many` and `.other` (CLDR rules). `cargo test` checks that every language file has all keys and the same placeholders as English. Missing texts fall back to English.
+Each language is one file in [`locales/`](locales), for example `locales/de.json`, with a flat map from a key to the text. To add a language, copy `locales/en.json`, translate the values (keep the `{placeholders}` unchanged), add one line to the `LANGS` list in [`src/i18n.rs`](src/i18n.rs), and add the code to `CFBundleLocalizations` in `packaging/Info.plist`, so that macOS shows its own dialogs in that language. Plural forms use the key suffixes `.one`, `.few`, `.many` and `.other` (CLDR rules). `cargo test` checks that every language file has all keys and the same placeholders as English. Missing texts fall back to English.
 
 ## Author and license
 

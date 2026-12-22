@@ -10,6 +10,7 @@ mod imaging;
 mod library;
 mod mcp;
 mod mpr;
+mod system_ui;
 
 use std::path::PathBuf;
 
